@@ -26,6 +26,7 @@ const integrationPriority = new Map([
   ["claude-agent", 4],
   ["github-copilot", 5],
   ["google", 6],
+  ["mistral", 7],
 ])
 
 export default Runtime.handler(
@@ -77,7 +78,7 @@ const findIntegration = Effect.fn("cli.auth.login.integration")(function* (clien
   return yield* resolveIntegration(integrations, id)
 })
 
-// OpenCode Go connects through OpenCode, so it's only offered to people who already saved a Go key.
+// Sigil Go connects through Sigil, so it's only offered to people who already saved a Go key.
 export function loginChoices(integrations: IntegrationInfo[]): IntegrationChoice[] {
   return integrations
     .filter((integration) => connectMethods(integration).length > 0)

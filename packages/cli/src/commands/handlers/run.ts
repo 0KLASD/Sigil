@@ -32,6 +32,13 @@ export default Runtime.handler(Commands.commands.run, (input) =>
           archived: input.archived,
           thinking: input.thinking,
           auto: input.auto || input.yolo || input.dangerouslySkipPermissions,
+          budget: {
+            maxPrice: Option.getOrUndefined(input.maxPrice),
+            maxTokens: Option.getOrUndefined(input.maxTokens),
+            maxTurns: Option.getOrUndefined(input.maxTurns),
+            timeLimitSeconds: Option.getOrUndefined(input.timeLimit),
+            outputDir: Option.getOrUndefined(input.outputDir),
+          },
         },
         controller.signal,
       ).then(() => resume(Effect.void))

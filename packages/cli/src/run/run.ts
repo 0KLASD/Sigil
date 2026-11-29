@@ -29,6 +29,16 @@ export type RunCommandInput = {
   archived?: boolean
   thinking?: boolean
   auto?: boolean
+  budget?: RunBudget
+}
+
+/** Headless run budgets, denominated like CI cost caps: dollars, tokens, turns, and wall-clock time. */
+export type RunBudget = {
+  maxPrice?: number
+  maxTokens?: number
+  maxTurns?: number
+  timeLimitSeconds?: number
+  outputDir?: string
 }
 
 type FilePart = { text: string } | { attachment: { uri: string; name: string } }
@@ -140,6 +150,13 @@ async function execute(input: RunCommandInput, prepared: Prepared, endpoint: End
     signal,
     renderTool: (part) => renderTool(part, target.location.directory),
     renderToolError: (part) => renderToolError(part, target.location.directory),
+    ...(input.budget && (input.budget.outputDir !== undefined ||
+      input.budget.maxPrice !== undefined ||
+      input.budget.maxTokens !== undefined ||
+      input.budget.maxTurns !== undefined ||
+      input.budget.timeLimitSeconds !== undefined)
+      ? { budget: input.budget }
+      : {}),
   }).catch((error) => reportRunError(input, errorMessage(error), target.session.id))
 }
 

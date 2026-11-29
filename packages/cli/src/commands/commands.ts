@@ -69,13 +69,13 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "sigil", {
+  description: "Sigil command line interface",
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription("Directory to start Sigil in"),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -92,7 +92,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
   },
   commands: [
     Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
+      description: "Upgrade Sigil to the latest or a specific version",
       aliases: ["update"],
       params: {
         target: Argument.String("target").pipe(
@@ -107,7 +107,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
+      description: "Uninstall Sigil, keeping session data, configuration, and state",
       params: {
         dryRun: Flag.Boolean("dry-run").pipe(
           Flag.withDescription("Show what would be removed without removing"),
@@ -417,7 +417,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: "Run Sigil with a message",
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(
@@ -465,6 +465,28 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           Flag.withDefault(false),
         ),
         thinking: Flag.Boolean("thinking").pipe(Flag.withDescription("Show thinking blocks"), Flag.withDefault(false)),
+        maxPrice: Flag.Finite("max-price").pipe(
+          Flag.withDescription("Stop the run when its accumulated cost passes this many US dollars"),
+          Flag.optional,
+        ),
+        maxTokens: Flag.Int("max-tokens").pipe(
+          Flag.withDescription("Stop the run when token use across all categories passes this many tokens"),
+          Flag.optional,
+        ),
+        maxTurns: Flag.Int("max-turns").pipe(
+          Flag.withDescription("Stop the run after this many completed model turns (including subagents)"),
+          Flag.optional,
+        ),
+        timeLimit: Flag.Finite("time-limit").pipe(
+          Flag.withDescription("Stop the run after this many seconds of wall-clock time"),
+          Flag.optional,
+        ),
+        outputDir: Flag.String("output-dir").pipe(
+          Flag.withDescription(
+            "Write export.json here when the run finishes: usage, cost, turns, stop reason, and session IDs",
+          ),
+          Flag.optional,
+        ),
         ...PermissionParams,
       },
     }),

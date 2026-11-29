@@ -13,6 +13,9 @@ import {
   type SessionMessageInfo,
 } from "@opencode/client/promise"
 import { SessionMessage } from "@opencode/schema/session-message"
+import { TokenUsage } from "@opencode/schema/token-usage"
+import { mkdir, writeFile } from "node:fs/promises"
+import path from "node:path"
 import { EOL } from "node:os"
 import { toolOutputText, type MiniToolPart } from "@opencode/tui/mini/tool"
 import { UI } from "./ui"
@@ -34,6 +37,31 @@ type Input = {
   signal: AbortSignal
   renderTool: (part: SessionMessageAssistantTool) => Promise<void>
   renderToolError: (part: SessionMessageAssistantTool) => Promise<void>
+  /** Optional run budgets and export; every cost, token, and turn in this run's tree counts toward them. */
+  budget?: Budget
+}
+
+/** Headless budgets and the export settings of a run, in CI terms: dollars, tokens, turns, seconds. */
+export type Budget = {
+  maxPrice?: number
+  maxTokens?: number
+  maxTurns?: number
+  timeLimitSeconds?: number
+  outputDir?: string
+}
+
+/** Why the run stopped: a completed (or failed) prompt, a budget that tripped, or an interrupt. */
+type StopReason =
+  | { kind: "completed" }
+  | { kind: "error"; message: string }
+  | { kind: "interrupted" }
+  | { kind: "budget"; rule: "max-price" | "max-tokens" | "max-turns" | "time-limit" }
+  | { kind: "disconnected"; message: string }
+
+type Usage = {
+  cost: number
+  turns: number
+  tokens: { input: number; output: number; reasoning: number; cache: { read: number; write: number } }
 }
 
 type Event = EventSubscribeOutput
@@ -70,8 +98,10 @@ export async function runNonInteractivePrompt(input: Input) {
 
   const messageID = SessionMessage.ID.create()
   const render = renderer(input)
+  const budget = input.budget
+  const startedAt = Date.now()
   const state = {
-    phase: "running" as "running" | "settled" | "cancelling",
+    phase: "running" as "running" | "settled" | "cancelling" | "budgeted",
     promoted: false,
     admission: undefined as Promise<{ time: { created: number } }> | undefined,
     failure: undefined as RunError | undefined,
@@ -79,6 +109,65 @@ export async function runNonInteractivePrompt(input: Input) {
     // Sessions in this run's tree that own jobs; an execution ending in one can change background state.
     jobSessions: new Set([input.sessionID]),
     ended: deferred(),
+    usage: {
+      cost: 0,
+      turns: 0,
+      tokens: { input: 0, output: 0, reasoning: 0, cache: { read: 0, write: 0 } },
+    } as Usage,
+    stop: undefined as StopReason | undefined,
+  }
+
+  // Budgets: the first rule that trips ends the run through the interrupt path, with exit code 3
+  // (the convention for a capped run: distinguishable from failure, identical to a time limit).
+  const tripped = budget ? deferred() : undefined
+  const tripBudget = (rule: "max-price" | "max-tokens" | "max-turns" | "time-limit") => {
+    if (state.phase === "cancelling" || state.phase === "budgeted") return
+    state.stop ??= { kind: "budget", rule }
+    state.phase = "budgeted"
+    tripped?.resolve()
+  }
+  const trackUsage = (data: { assistantMessageID: string; cost: number; tokens: TokenUsage.Info }) => {
+    const usage = state.usage
+    usage.cost += data.cost
+    usage.turns += 1
+    usage.tokens.input += data.tokens.input
+    usage.tokens.output += data.tokens.output
+    usage.tokens.reasoning += data.tokens.reasoning
+    usage.tokens.cache.read += data.tokens.cache.read
+    usage.tokens.cache.write += data.tokens.cache.write
+    if (budget?.maxPrice !== undefined && usage.cost >= budget.maxPrice) tripBudget("max-price")
+    if (budget?.maxTokens !== undefined && tokensTotal(usage) >= budget.maxTokens) tripBudget("max-tokens")
+    if (budget?.maxTurns !== undefined && usage.turns >= budget.maxTurns) tripBudget("max-turns")
+  }
+  const timeLimit =
+    budget?.timeLimitSeconds !== undefined && budget.timeLimitSeconds > 0
+      ? setTimeout(() => tripBudget("time-limit"), budget.timeLimitSeconds! * 1000)
+      : undefined
+  timeLimit?.unref?.()
+
+  // The export a budgeted run leaves behind, written even when the run is interrupted or trips.
+  const writeExport = async (stop: StopReason | undefined) => {
+    const dir = budget?.outputDir
+    if (!dir) return
+    const snapshot = state.usage
+    const payload = {
+      version: 1 as const,
+      tool: "sigil",
+      session: { id: input.sessionID, directory: input.location.directory },
+      stop: stop ?? { kind: "completed" },
+      durationSeconds: (Date.now() - startedAt) / 1000,
+      usage: {
+        cost: snapshot.cost,
+        turns: snapshot.turns,
+        tokens: { ...snapshot.tokens, total: tokensTotal(snapshot) },
+      },
+    }
+    try {
+      await mkdir(dir, { recursive: true })
+      await writeFile(path.join(dir, "export.json"), JSON.stringify(payload, null, 2) + "\n")
+    } catch {
+      // A budget's export is best-effort; the run's outcome does not depend on it.
+    }
   }
 
   // Subagents' asks belong to this run too; other sessions on a shared server must be left alone.
@@ -160,6 +249,10 @@ export async function runNonInteractivePrompt(input: Input) {
       }
       if (!("sessionID" in event.data)) continue
       const sessionID = event.data.sessionID
+      // Every model step this run tree owns counts toward its budgets, subagents included.
+      if (event.type === "session.step.ended" && state.phase === "running")
+        if (state.jobSessions.has(sessionID) || sessionID === input.sessionID || (await ownsSession(sessionID)))
+          trackUsage(event.data)
       const terminal = terminalOutcome(event)
       if (state.jobSessions.has(sessionID)) {
         if (event.type === "session.execution.started" && state.phase === "cancelling")
@@ -293,22 +386,40 @@ export async function runNonInteractivePrompt(input: Input) {
     const aborted = new Promise<undefined>((resolve) =>
       input.signal.addEventListener("abort", () => resolve(undefined), { once: true }),
     )
-    const settled = await Promise.race([running, aborted])
+    // A budget trip settles the race the same way a SIGINT does, but with its own stop reason.
+    const budgeted = tripped ? tripped.promise.then(() => undefined) : new Promise<undefined>(() => {})
+    const settled = await Promise.race([running, aborted, budgeted])
     // Requests failing during or after cancellation (e.g. the private server shutting down) are ignored.
     if (!settled) {
       running.catch(() => {})
+      const stop = state.stop ?? { kind: "interrupted" as const }
+      await writeExport(stop)
+      // Budget caps use exit code 3: an interrupted run, distinguishable from failure (1).
+      if (state.stop?.kind === "budget") process.exitCode = 3
+      if (budget) {
+        const rule = state.stop?.kind === "budget" ? `: ${state.stop.rule}` : ""
+        UI.println(UI.Style.TEXT_WARNING_BOLD + `!` + UI.Style.TEXT_NORMAL + ` run stopped${rule}`)
+      }
       return await cancel().catch(() => {})
     }
     state.phase = "settled"
     await render.reconcile(settled.messages)
     const error = finalError(settled, state)
+    await writeExport(error ? { kind: "error", message: `${error.type}: ${error.message}` } : state.stop ?? { kind: "completed" })
     if (!error) return
     process.exitCode = 1
     render.error(error)
   } finally {
+    if (timeLimit !== undefined) clearTimeout(timeLimit)
     controller.abort()
     void stream.return?.(undefined).catch(() => {})
   }
+}
+
+function tokensTotal(usage: Usage) {
+  return (
+    usage.tokens.input + usage.tokens.output + usage.tokens.reasoning + usage.tokens.cache.read + usage.tokens.cache.write
+  )
 }
 
 /** The run's exit code comes from here alone: the first stored idle marker after this run's prompt. */
