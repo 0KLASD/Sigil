@@ -1,0 +1,70 @@
+diff --git a/chunk-bun-psrb5060.js b/chunk-bun-psrb5060.js
+index adb0c2780c252782dc419c88116e5966cbda0064..20e9d59466a74b9427b3082b93bab29b0f0284f1 100644
+--- a/chunk-bun-psrb5060.js
++++ b/chunk-bun-psrb5060.js
+@@ -5942,8 +5942,11 @@ import { basename, join as join2 } from "path";
+ function isBunfsPath(path) {
+   return path.includes("$bunfs") || /^B:[\\/]~BUN/i.test(path);
+ }
++// [sigil] Android runs a Linux kernel: normalize the platform before any asset gating so
++// native targets resolve to the linux artifacts (the glibc loader runs them there).
++var opentuiPlatform = process.platform === "android" ? "linux" : process.platform;
+ function getBunfsRootPath() {
+-  return process.platform === "win32" ? "B:\\~BUN\\root" : "/$bunfs/root";
++  return opentuiPlatform === "win32" ? "B:\\~BUN\\root" : "/$bunfs/root";
+ }
+ function normalizeBunfsPath(fileName) {
+   return join2(getBunfsRootPath(), basename(fileName));
+@@ -6003,13 +6006,13 @@ function getNativeAssetDescriptor(target) {
+ }
+ function getCurrentNodeAssetTarget() {
+   const libc = process.env.OPENTUI_LIBC;
+-  if (process.platform === "linux" && libc !== undefined && libc !== "" && libc !== "glibc" && libc !== "musl") {
++  if (opentuiPlatform === "linux" && libc !== undefined && libc !== "" && libc !== "glibc" && libc !== "musl") {
+     throw new Error(`On Linux, OPENTUI_LIBC must be unset, empty, "glibc", or "musl", got ${JSON.stringify(libc)}`);
+   }
+   return {
+-    platform: process.platform,
++    platform: opentuiPlatform,
+     arch: process.arch,
+-    ...process.platform === "linux" && libc === "musl" ? { libc } : {}
++    ...opentuiPlatform === "linux" && libc === "musl" ? { libc } : {}
+   };
+ }
+ 
+@@ -6036,7 +6039,7 @@ async function resolveNativeLibraryPath() {
+   if (configuredPath !== undefined) {
+     return configuredPath;
+   }
+-  if (process.platform === "darwin") {
++  if (opentuiPlatform === "darwin") {
+     if (process.arch === "x64") {
+       return (await import("@opentui/core-darwin-x64")).default;
+     }
+@@ -6044,7 +6047,7 @@ async function resolveNativeLibraryPath() {
+       return (await import("@opentui/core-darwin-arm64")).default;
+     }
+   }
+-  if (process.platform === "linux") {
++  if (opentuiPlatform === "linux") {
+     if (process.arch === "x64") {
+       if (process.env.OPENTUI_LIBC === "musl") {
+         return (await import("@opentui/core-linux-x64-musl")).default;
+@@ -6058,7 +6061,7 @@ async function resolveNativeLibraryPath() {
+       return (await import("@opentui/core-linux-arm64")).default;
+     }
+   }
+-  if (process.platform === "win32") {
++  if (opentuiPlatform === "win32") {
+     if (process.arch === "x64") {
+       return (await import("@opentui/core-win32-x64")).default;
+     }
+@@ -8108,7 +8111,7 @@ var yogaSymbols = {
+ function getOpenTUILib(libPath) {
+   const resolvedLibPath = libPath || targetLibPath;
+   if (!resolvedLibPath) {
+-    throw targetLibError ?? new Error(`OpenTUI is not supported on the current platform: ${process.platform}-${process.arch}`);
++    throw targetLibError ?? new Error(`OpenTUI is not supported on the current platform: ${opentuiPlatform}-${process.arch}`);
+   }
+   const rawSymbols = dlopen(resolvedLibPath, {
+     ...nativeSymbols,

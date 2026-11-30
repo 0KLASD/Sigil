@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+// First import on purpose: normalizes the platform before native packages evaluate their target.
+import "./android-compat.js"
 import { ensurePluginRuntime } from "@opencode/plugin/runtime"
 import { NodeRuntime, NodeServices } from "@effect/platform-node"
 import { Cause, Effect } from "effect"

@@ -35,6 +35,9 @@ const methodID = Integration.MethodID.make("mistral-oidc")
 const catalogCacheKey = "mistral-model-catalog"
 // A catalog this old may advertise retired models.
 const catalogTTLms = 30 * 24 * 60 * 60 * 1000
+// The callback path the CLI client has registered: /callback (any 127.0.0.1 port is accepted,
+// but the path is fixed — anything else is rejected at the authorize step).
+const callbackPath = "/callback"
 
 const Metadata = Schema.Struct({
   issuer: Schema.String,
@@ -204,7 +207,7 @@ const signIn =
         const { createServer } = yield* Effect.promise(() => import("node:http"))
         const server = createServer((request, response) => {
           const url = new URL(request.url ?? "/", "http://127.0.0.1")
-          if (url.pathname !== "/auth/callback") {
+          if (url.pathname !== callbackPath) {
             response.writeHead(404).end("Not found")
             return
           }
@@ -230,7 +233,7 @@ const signIn =
         })
         const port = yield* listen(server)
         yield* Effect.addFinalizer(() => Effect.sync(() => server.close()))
-        const redirect = `http://127.0.0.1:${port}/auth/callback`
+        const redirect = `http://127.0.0.1:${port}${callbackPath}`
         return {
           mode: "auto" as const,
           url: authorizeURL(metadata, redirect, pkce, state, nonce, previous?.email),

@@ -13,19 +13,27 @@ import { Provider } from "../../provider.js"
 import { configuredSettings } from "./configured.js"
 
 const ADC_METHOD = "google-adc"
-// Sign in with Google: the OAuth flow the CLI form of Google's own agent uses, on a client the
-// user owns. The credential authorizes Vertex AI with the cloud-platform scope; the access token
-// is injected as the google-vertex package's accessToken by the model resolver.
+// Sign in with Google: the OAuth flow the CLI form of Google's own agent uses, on a client that
+// works out of the box. The default is the Google Cloud SDK's public installed-app client (its
+// credentials are public by design and documented across Google's SDKs); the credential
+// authorizes Vertex AI with the cloud-platform scope and the access token is injected as the
+// google-vertex package's accessToken. Set SIGIL_GOOGLE_CLIENT_ID/_SECRET to use an OAuth client
+// of your own instead.
 const OAUTH_METHOD = "google-oauth"
 const OAUTH_AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 const OAUTH_TOKEN = "https://oauth2.googleapis.com/token"
 const OAUTH_REVOKE = "https://oauth2.googleapis.com/revoke"
+// cloud-platform is the scope Vertex answers to; openid and userinfo.email are allowed on the
+// gcloud client (userinfo.profile is not registered on it and is rejected).
 const OAUTH_SCOPES = [
   "https://www.googleapis.com/auth/cloud-platform",
   "openid",
   "https://www.googleapis.com/auth/userinfo.email",
-  "https://www.googleapis.com/auth/userinfo.profile",
 ]
+// The Google Cloud SDK's public installed-app client, published in the SDK's source and docs:
+// a first-party Google client meant for exactly this loopback, user-consent flow.
+const GCLOUD_CLIENT_ID = "32555940559.apps.googleusercontent.com"
+const GCLOUD_CLIENT_SECRET = "ZmssLNjJy2998hD4CTg2ejr2"
 
 const decodeADCFile = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ quota_project_id: Schema.optional(Schema.String) })),
@@ -41,16 +49,19 @@ type TokenResponse = {
   id_token?: string
 }
 
+// The client of the sign-in: your own (SIGIL_GOOGLE_CLIENT_ID/_SECRET) or, by default, the
+// Google Cloud SDK's public installed-app client — Google's own first-party client, published in
+// the SDK's source, which is what makes "Sign in with Google" work with zero setup.
 const oauthClientID = () => {
   const id = process.env.SIGIL_GOOGLE_CLIENT_ID
   if (typeof id === "string" && id.trim() !== "") return id.trim()
-  return undefined
+  return GCLOUD_CLIENT_ID
 }
 
 const oauthClientSecret = () => {
   const secret = process.env.SIGIL_GOOGLE_CLIENT_SECRET
   if (typeof secret === "string" && secret.trim() !== "") return secret.trim()
-  return undefined
+  return GCLOUD_CLIENT_SECRET
 }
 
 async function generatePKCE(): Promise<Pkce> {
@@ -236,7 +247,6 @@ export const GoogleVertexPlugin = define({
     const googleRefresh = (value: Credential.OAuth) =>
       Effect.gen(function* () {
         const clientID = typeof value.metadata?.clientID === "string" ? value.metadata.clientID : oauthClientID()
-        if (!clientID) return yield* Effect.fail(new Error("This Google sign-in has no client ID. Connect again."))
         const tokens = yield* googleRequest<TokenResponse>(googleTokenURL(), {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -270,7 +280,7 @@ export const GoogleVertexPlugin = define({
             body: new URLSearchParams({
               token: value.refresh,
               token_type_hint: "refresh_token",
-              ...(clientID ? { client_id: clientID } : {}),
+              ...(clientID ? { client_id: clientID, ...(oauthClientSecret() ? { client_secret: oauthClientSecret()! } : {}) } : {}),
             }).toString(),
             signal,
           })
@@ -280,13 +290,9 @@ export const GoogleVertexPlugin = define({
       }).pipe(Effect.timeout("5 seconds"))
 
     const oauthSignIn = Effect.fn("GoogleVertexPlugin.oauthSignIn")(function* (answer: Form.Answer) {
+      // The client always exists: your own when configured, the Google Cloud SDK's public
+      // installed-app client otherwise.
       const clientID = oauthClientID()
-      if (!clientID)
-        return yield* Effect.fail(
-          new Error(
-            "Sign in with Google needs an OAuth client you control: set SIGIL_GOOGLE_CLIENT_ID (create a Google Cloud OAuth client of type 'Desktop app', enable the Vertex AI API on your project, and optionally set SIGIL_GOOGLE_CLIENT_SECRET for a confidential client).",
-          ),
-        )
       const form = answerProjectLocation(answer)
       const pkce = yield* Effect.promise(generatePKCE)
       const state = randomValue()
@@ -321,7 +327,7 @@ export const GoogleVertexPlugin = define({
       })
       const port = yield* listen(server)
       yield* Effect.addFinalizer(() => Effect.sync(() => server.close()))
-      const redirect = `http://127.0.0.1:${port}/auth/callback`
+      const redirect = `http://127.0.0.1:${port}/callback`
       return {
         mode: "auto" as const,
         url: `${OAUTH_AUTHORIZE}?${new URLSearchParams({
@@ -385,6 +391,11 @@ export const GoogleVertexPlugin = define({
     })
 
     yield* ctx.integration.transform((editor) => {
+      // Findable as `sigil auth login google`: the integration presents itself as Google rather
+      // than the underlying Vertex name.
+      editor.update(Provider.ID.googleVertex, (integration) => {
+        integration.name = "Google"
+      })
       // models.dev lists project, location, and the ADC file path, which configure Google auth rather than
       // carrying a key. The Express Mode key is the only env credential.
       editor.method.update({
