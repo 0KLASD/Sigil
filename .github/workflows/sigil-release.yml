@@ -1,0 +1,51 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  binaries:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04-arm
+            target: linux-arm64
+            asset: sigil-linux-arm64
+          - runner: ubuntu-24.04
+            target: linux-x64
+            asset: sigil-linux-x64
+          - runner: macos-14
+            target: darwin-arm64
+            asset: sigil-darwin-arm64
+          - runner: macos-13
+            target: darwin-x64
+            asset: sigil-darwin-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install
+      # The fork's own build script (packages/cli/script/build.ts), Sigil identity baked in.
+      # --skip-web-ui keeps the binary lean; --skip-install is fine because bun install above
+      # already provisioned this runner's native packages.
+      - run: bun run --cwd packages/cli build --skip-web-ui --skip-install
+        env:
+          OPENCODE_TARGET: ${{ matrix.target }}
+      - name: collect
+        run: |
+          mkdir -p dist/sigil
+          cp dist/opencode-${{ matrix.target }}/bin/opencode dist/sigil/${{ matrix.asset }}
+          chmod +x dist/sigil/${{ matrix.asset }}
+          cd dist/sigil && sha256sum ${{ matrix.asset }} > ${{ matrix.asset }}.sha256
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/sigil/${{ matrix.asset }}
+            dist/sigil/${{ matrix.asset }}.sha256
