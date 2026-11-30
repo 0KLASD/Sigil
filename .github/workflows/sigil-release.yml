@@ -35,10 +35,12 @@ jobs:
       # --skip-web-ui keeps the binary lean. The script's own install step provisions the
       # native packages of every platform (the OpenTUI patch makes the bundler resolve them
       # all), which bun install alone does not.
-      - run: bun run --cwd packages/cli build --skip-web-ui
+      - name: build
+        run: |
+          export OPENCODE_VERSION="${GITHUB_REF_NAME#v}"
+          bun run --cwd packages/cli build --skip-web-ui
         env:
           OPENCODE_TARGET: ${{ matrix.target }}
-          OPENCODE_VERSION: ${{ github.ref_name }}
           OPENCODE_CHANNEL: latest
       # The build writes packages/cli/dist/<target dir>/bin/opencode; the target directory's
       # prefix follows the build's own naming, so collect by glob.
