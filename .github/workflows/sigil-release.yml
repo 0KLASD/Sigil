@@ -22,9 +22,10 @@ jobs:
           - runner: ubuntu-24.04
             target: linux-x64
             asset: sigil-linux-x64
-          # GitHub retired its x64 macOS hosted runners (macos-13 queues forever); darwin builds
-          # ship arm64 for now.
-          - runner: macos-14
+          # GitHub's macOS hosted runners are unavailable on this plan (the job is cancelled before
+          # a runner is ever assigned), so darwin binaries are cross-compiled on Linux: the build
+          # script installs every platform's native packages and Bun embeds the darwin ones.
+          - runner: ubuntu-24.04
             target: darwin-arm64
             asset: sigil-darwin-arm64
     steps:
