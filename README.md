@@ -1,114 +1,58 @@
-<p align="center">
-  <a href="https://opencode.ai">
-    <picture>
-      <source srcset=".github/assets/logo-ornate-dark.svg" media="(prefers-color-scheme: dark)">
-      <source srcset=".github/assets/logo-ornate-light.svg" media="(prefers-color-scheme: light)">
-      <img src=".github/assets/logo-ornate-light.svg" alt="OpenCode logo">
-    </picture>
-  </a>
-</p>
-<p align="center">The open source AI coding agent.</p>
-<p align="center">
-  <a href="https://opencode.ai/discord"><img alt="Discord" src="https://img.shields.io/discord/1391832426048651334?style=flat-square&label=discord" /></a>
-  <a href="https://www.npmjs.com/package/@opencode/cli"><img alt="npm" src="https://img.shields.io/npm/v/@opencode/cli?style=flat-square" /></a>
-  <a href="https://github.com/anomalyco/opencode/actions/workflows/release.yml"><img alt="Build status" src="https://img.shields.io/github/actions/workflow/status/anomalyco/opencode/release.yml?style=flat-square&branch=dev" /></a>
-</p>
+# Sigil
 
-<p align="center">
-  <a href="README.md">English</a> |
-  <a href="README.zh.md">简体中文</a> |
-  <a href="README.zht.md">繁體中文</a> |
-  <a href="README.ko.md">한국어</a> |
-  <a href="README.de.md">Deutsch</a> |
-  <a href="README.es.md">Español</a> |
-  <a href="README.fr.md">Français</a> |
-  <a href="README.it.md">Italiano</a> |
-  <a href="README.da.md">Dansk</a> |
-  <a href="README.ja.md">日本語</a> |
-  <a href="README.pl.md">Polski</a> |
-  <a href="README.ru.md">Русский</a> |
-  <a href="README.bs.md">Bosanski</a> |
-  <a href="README.ar.md">العربية</a> |
-  <a href="README.no.md">Norsk</a> |
-  <a href="README.br.md">Português (Brasil)</a> |
-  <a href="README.th.md">ไทย</a> |
-  <a href="README.tr.md">Türkçe</a> |
-  <a href="README.uk.md">Українська</a> |
-  <a href="README.bn.md">বাংলা</a> |
-  <a href="README.gr.md">Ελληνικά</a> |
-  <a href="README.vi.md">Tiếng Việt</a>
-</p>
+**A coding agent shaped like a sigil: one mark that holds many powers.**
 
-[![OpenCode Terminal UI](services/site/public/v1/docs/assets/lander/screenshot.png)](https://opencode.ai)
+Sigil is [OpenCode v2](https://github.com/anomalyco/opencode) (MIT) hardened with the best
+mechanics reverse-engineered from Google's Antigravity CLI (`agy`) and Mistral's `vibe`, plus
+original systems that take their ideas further — on the full OpenCode base: the 152-route local
+server, the TUI, plugins, MCP, automations, PTYs, skills, and the multi-machine mesh.
 
----
+## Install
 
-### Installation
-
-```bash
-# YOLO
-curl -fsSL https://opencode.ai/v2/install | bash
-
-# Package managers
-npm i -g @opencode/cli@latest      # or bun/pnpm/yarn
-brew install anomalyco/tap/opencode-v2 # macOS and Linux (recommended, always up to date)
-brew install opencode              # macOS and Linux (official brew formula, updated less)
-sudo pacman -S opencode            # Arch Linux (Stable)
-paru -S opencode-beta              # Arch Linux (Latest from AUR)
-mise use -g opencode               # Any OS
-nix run github:anomalyco/opencode  # Nix
+```sh
+curl -fsSL https://raw.githubusercontent.com/0KLASD/Sigil/main/install.sh | sh
+sigil
 ```
 
-> [!TIP]
-> Remove versions older than 0.1.x before installing.
+That downloads the compiled binary for your platform and puts `sigil` on your `PATH`. No
+dependencies; the binary carries everything, including the TUI's native renderer.
 
-### Desktop App (BETA)
+To run from source instead (Bun ≥ 1.4):
 
-OpenCode is also available as a desktop application. Download it from [opencode.ai/download](https://opencode.ai/download).
-
-| Platform              | Download                           |
-| --------------------- | ---------------------------------- |
-| macOS (Apple Silicon) | `opencode-desktop-mac-arm64.dmg`   |
-| macOS (Intel)         | `opencode-desktop-mac-x64.dmg`     |
-| Windows               | `opencode-desktop-win-x64.exe`     |
-| Linux                 | `.deb`, `.rpm`, or `.AppImage`     |
-
-```bash
-# macOS (Homebrew)
-brew install --cask opencode-desktop
+```sh
+git clone https://github.com/0KLASD/Sigil
+cd Sigil && bun install
+sh script/install-sigil.sh     # also handles Android/Termux: installs the glibc Bun the TUI needs
 ```
 
-#### Installation Directory
+## What Sigil adds
 
-The install script installs OpenCode to `$HOME/.opencode/bin`.
+| System | What it does |
+|---|---|
+| **Sign in with Mistral** | Browser OIDC at `auth.mistral.ai`, the server-driven model catalog with a 30-day cache, effort variants (`low/high/max`), the Mistral-hosted **Z.ai GLM 5.3** family (free tier priced at zero), and **Leanstral 1.5** |
+| **Sign in with Google** | The agy-style PKCE browser flow on an OAuth client you own, driving Gemini via Vertex — project and location chosen on the sign-in form |
+| **Run budgets** | `sigil run --max-price 0.50 --max-tokens 200k --max-turns 25 --time-limit 600 --output-dir out` — whole-tree accounting (subagents included), exit code 3 when a cap trips, `export.json` with cost/tokens/turns/stop reason |
+| **The coven** | A swarm orchestrator plus five permission-scoped familiars — outliner, explorer, **blind reviewer**, **verifier that only accepts command output as proof**, synthesizer |
+| **The network ward** | An egress MITM in front of every shell: cloud metadata always denies, credential-shaped material in any URL denies, `%2F`-proof path rules (`SIGIL_WARD_ALLOW`/`DENY`), every decision JSONL-logged |
+| **Deterministic runs** | `SIGIL_SEED=42` pins sampling: every model request carries the seed and `temperature: 0` |
+| **Prompt experiments** | Weighted arms assigned by stable hash, exposure logged locally, a live instruction-hierarchy treatment |
+| **Leanstral** | A Lean 4 theorem-proving agent that compiles with `lake` and never claims a proof the toolchain did not accept |
 
-### Agents
+Everything you know from OpenCode v2 keeps working: the background service + HTTP API + SSE, the
+TUI with its embedded terminal, MCP with OAuth, ACP for editors, sessions with staged reverts,
+Code Mode, cron/event automations, skills, plugins, LSP, LZ, the model mesh.
 
-OpenCode includes two built-in agents you can switch between with the `Tab` key.
+State lives under `~/.sigil` roots (`~/.local/share/sigil`, `~/.config/sigil`); existing
+`opencode.json` project files are still read.
 
-- **build** - Default, full-access agent for development work
-- **plan** - Read-only agent for analysis and code exploration
-  - Denies file edits by default
-  - Asks permission before running bash commands
-  - Ideal for exploring unfamiliar codebases or planning changes
+## Documentation
 
-Also included is a **general** subagent for complex searches and multistep tasks.
-This is used internally and can be invoked using `@general` in messages.
+The full story — architecture, verification logs, env vars, and the honest platform notes —
+lives in [`README_SIGIL.md`](README_SIGIL.md).
 
-Learn more about [agents](https://opencode.ai/docs/agents).
+## Credits
 
-### Documentation
-
-For more info on how to configure OpenCode, [**head over to our docs**](https://opencode.ai/docs).
-
-### Contributing
-
-If you're interested in contributing to OpenCode, please read our [contributing docs](./CONTRIBUTING.md) before submitting a pull request.
-
-### Building on OpenCode
-
-If you are working on a project that's related to OpenCode and is using "opencode" as part of its name, for example "opencode-dashboard" or "opencode-mobile", please add a note to your README to clarify that it is not built by the OpenCode team and is not affiliated with us in any way.
-
----
-
-**Join our community** [Discord](https://discord.gg/opencode) | [X.com](https://x.com/opencode)
+Sigil is a fork of [anomalyco/opencode](https://github.com/anomalyco/opencode) (MIT, LICENSE
+kept intact). The Mistral OIDC registration comes from Apache-2.0 `mistral-vibe` source.
+Feature concepts from the agy/vibe/opencode reverse-engineering notes were implemented from
+behavior, not copied code.
