@@ -38,6 +38,8 @@ jobs:
       - run: bun run --cwd packages/cli build --skip-web-ui --skip-install
         env:
           OPENCODE_TARGET: ${{ matrix.target }}
+          OPENCODE_VERSION: ${{ github.ref_name }}
+          OPENCODE_CHANNEL: latest
       - name: collect
         run: |
           mkdir -p dist/sigil

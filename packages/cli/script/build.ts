@@ -200,9 +200,16 @@ export default { path: file, version: ${JSON.stringify(opencodePty.version)}, sh
     ],
     external: ["node-gyp"],
     format: "esm",
-    minify: true,
-    bytecode: true,
-    sourcemap: Script.channel === "dev" || Script.channel === "local" ? "inline" : "none",
+    // SIGIL_LEAN=1 drops bytecode and minify: a knob for low-memory build hosts, where the
+    // bytecode pass can exhaust RAM. The output stays a correct, self-contained binary.
+    minify: process.env.SIGIL_LEAN === "1" ? false : true,
+    bytecode: process.env.SIGIL_LEAN === "1" ? false : true,
+    sourcemap:
+      process.env.SIGIL_LEAN === "1"
+        ? "none"
+        : Script.channel === "dev" || Script.channel === "local"
+          ? "inline"
+          : "none",
     splitting: true,
     compile: {
       autoloadBunfig: false,
