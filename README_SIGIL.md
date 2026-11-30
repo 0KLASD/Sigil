@@ -13,8 +13,20 @@ bun install
 bun run --cwd packages/cli src/index.ts          # the TUI/CLI, as `sigil`
 ```
 
+Or install the `sigil` command (also wires the right Bun on Android/Termux — see below):
+
+```sh
+sh script/install-sigil.sh
+```
+
+**Android/Termux note:** the packaged Bun there is bionic and cannot load OpenTUI's glibc native
+render library. `script/install-sigil.sh` installs the official glibc Bun build (the proot glibc
+loader runs it) and points the `sigil` launcher at it; under that runtime the TUI renders fully.
+
 The state lives under `~/.local/share/sigil`, config under `~/.config/sigil`. Existing
-`opencode.json`/`opencode.jsonc` project files are still read, so projects don't need changes.
+`opencode.json`/`opencode.jsonc` project files are still read, so projects don't need changes;
+copying your old `~/.config/opencode/opencode.json` to `~/.config/sigil/sigil.json` carries your
+providers over.
 
 ---
 
@@ -205,6 +217,11 @@ via models.dev with model variants, aliases, and pricing for budget math.
 - `sigil run --help`: budget flags present; enforcement + export.json + exit code 3 wired
 - Ward, live on this machine: plain + MITM HTTPS proxied; metadata, credential-in-URL, and
   encoded-credential requests all denied with named reasons; 11 judgment tests pass
+- **TUI renders under a pty**: alt-screen, welcome wordmark, input box, agent·model line,
+  keybind bar (needs the glibc Bun on Android — see the install note)
+- **A real end-to-end run**: `sigil run -m altare/glm-5.3` through a live provider answered
+  under budget guards, with usage accounting in export.json (cost, turns, tokens, cache-read);
+  the `#high` effort variant resolved and completed too
 
 ## What's next (designed, not yet built)
 
