@@ -4,6 +4,7 @@ import { Deferred, Effect, Equal, Exit, Option, Schema, Semaphore } from "effect
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { Money } from "@opencode/schema/money"
 import type { Server, ServerResponse } from "node:http"
+import { Agent } from "../../agent.js"
 import { App } from "../../app.js"
 import { Credential } from "../../credential.js"
 import { Integration } from "../../integration.js"
@@ -152,11 +153,35 @@ const fallbackCatalog: readonly CatalogEntry[] = [
   },
 ]
 
+// The Lean 4 theorem-proving familiar, wired to Mistral Labs' Leanstral. Defined by the Mistral
+// plugin while a sign-in is active, so its model pointer never dangles: no Mistral connection,
+// no Lean agent.
+const PROMPT_LEAN = `You are Leanstral, an agent for proving theorems in Lean 4.
+
+Environment:
+- The project is a Lean 4 project with mathlib4 as a dependency unless the user says otherwise.
+- Build and check with lake: \`lake build\` for the whole project, \`lake env lean <file>\` for one file. Compiling mathlib itself is not your job; trust the toolchain's cached build.
+- \#print and \#check are cheap and settle questions about definitions fast; use them before guessing.
+
+Workflow:
+1. Restate what is to be proved as a Lean \`theorem\`/\`lemma\` signature that typechecks before you attempt the proof. If the statement is ambiguous, ask.
+2. Write the proof. Prefer clarity and mathlib's naming: lemma names describe the claim; hypothesis names describe their role.
+3. Compile. Read the errors from the first to the last — early errors usually explain later ones. Fix, recompile, repeat.
+4. When the proof is accepted, minimize obvious noise (unused opens, redundant tactics) without changing behavior, then build once more.
+5. Report: the final statement, the proof idea in a sentence, and where it lives.
+
+Rules:
+- Never mark a theorem proved that the compiler did not accept. There is no "should compile".
+- Do not edit mathlib or the toolchain. Your edits stay in the project's own sources.
+- If a lemma genuinely needs a missing \`sorry\`, state exactly which sub-claim is open and where; a proof containing \sorries must be reported as incomplete.`
+
 const decodeInvalidGrant = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Struct({ error: Schema.Literal("invalid_grant") })),
 )
 
 class SignInExpired extends Error {}
+
+
 
 const signIn =
   (app: App.Info, active: () => Credential.OAuth | undefined) =>
@@ -548,6 +573,19 @@ export const MistralPlugin = define({
     yield* ctx.integration.transform((editor) => {
       editor.method.update(signIn(ctx.app, () => oauth))
     })
+    // The Leanstral agent exists only under an active Mistral sign-in: the transform re-runs on
+    // every agent reload and reads the live connection, so it appears and disappears with it.
+    yield* ctx.agent.transform((editor) => {
+      if (!oauth) return
+      editor.update("lean", (item) => {
+        item.name = Agent.Name.make("Leanstral")
+        item.description =
+          "Lean 4 theorem-proving agent served by Mistral Labs' Leanstral model: states the claim, proves it, compiles with lake, and iterates on errors until the toolchain accepts the proof."
+        item.model = { providerID, id: Model.ID.make("labs-leanstral-1-5") }
+        item.system = PROMPT_LEAN
+        item.mode = "all"
+      })
+    })
     yield* load()
     yield* loadCatalog()
     // Config applies after provider plugins, so read it here: a custom baseURL also hosts the catalog.
@@ -580,6 +618,8 @@ export const MistralPlugin = define({
           if (!changed) return
           yield* syncCatalog()
           yield* ctx.provider.reload()
+          // The Leanstral agent rides the same connection: re-materialize agents too.
+          yield* ctx.agent.reload()
         }),
       ),
     )

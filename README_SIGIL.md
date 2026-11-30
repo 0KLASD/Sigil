@@ -98,6 +98,73 @@ implementer's assumptions, and a claim only closes with receipts. Switch with th
 start sessions as the Coven directly; the familiars are dispatched internally with the `subagent`
 tool.
 
+### 5. The Leanstral familiar — Lean 4 theorem proving
+
+`packages/core/src/plugin/provider/mistral.ts`
+
+While a Mistral sign-in is active, a `Leanstral` agent appears, wired to Mistral Labs'
+`labs-leanstral-1-5`: states the claim as a typechecking signature first, proves, compiles with
+`lake`, reads errors first-to-last, and never claims a proof the toolchain did not accept. It
+appears and disappears with the connection — its model pointer never dangles.
+
+### 6. Deterministic runs — pinned sampling, seeded requests
+
+`packages/core/src/plugin/determinism.ts`
+
+```sh
+SIGIL_SEED=42 sigil --standalone run "…"   # every model request gets body.seed and temperature 0
+SIGIL_DETERMINISM=off                      # opt back out without clearing the seed
+```
+
+The plugin rewrites each model request's JSON body (`seed`, `temperature: 0`) at the `http.request`
+hook. Providers that ignore either field keep their own behavior; nothing fails a request. Best on
+private runs and CI where one process owns the service.
+
+### 7. Prompt experiments, assigned locally and logged
+
+`packages/core/src/plugin/experiment.ts`
+
+vibe's experiment discipline without the network: arms are weighted, assignment is a stable hash
+of a persisted participant salt plus the experiment key, exposure is logged once per arm to the
+plugin store (`experiments.exposure`), and the treatment text is layered onto the default prompt
+only for agents that don't define their own. The live experiment, `sigil.exp.hierarchy.v1`, tests
+an instruction-precedence and data-as-data treatment (`system-prompt/experiment-hierarchy.txt`).
+Freeze an experiment before reading its log — changing arms or weights re-randomizes.
+
+### 8. The network ward — an egress tripwire in front of every shell
+
+`packages/core/src/ward/*`, `packages/core/src/plugin/ward.ts`
+
+agy's signature feature, minus its %2F bug: when armed, shells route through a local MITM proxy
+that terminates TLS with per-host leaves signed by a local CA, and every request — plain or
+tunneled — passes one judgment with named reasons:
+
+- **Cloud metadata always denies** (169.254.169.254 and friends): credential theft, not context.
+- **Credential-shaped material in any URL denies** (AWS keys, `sk-`, GitHub/Slack/npm/HF/GitLab
+  tokens, JWTs, private keys), with paths percent-decoded until stable so `%2F`/`%252F` cannot
+  smuggle content past a rule — the exact bypass that cost Antigravity a 1.5.8 patch.
+- **Configured rules** next: `SIGIL_WARD_ALLOW` / `SIGIL_WARD_DENY` comma-separated host or
+  host/path globs; allow wins over deny; default allow.
+- **Every decision logged** to `~/.local/share/sigil/ward/log.jsonl` (off with `SIGIL_WARD_LOG=off`).
+
+```sh
+SIGIL_WARD=on sigil …            # arm; CA minted once, proxy started, shells stamped
+SIGIL_WARD_DENY="*.internal/*"   # rule grammar: host or host/path, * wildcards
+```
+
+The ward stamps shell environments forcibly (proxy + CA trust for curl/wget/git/node/python), and
+verifies its own transport at arm time: proxy-form requests (absolute-form HTTP and CONNECT) that
+a runtime's HTTP stack does not deliver are reported in the log — the ward stays honest about
+what actually reaches it. Upstream TLS is verified with the system's own trust roots; the ward
+reads traffic, it never weakens where certificates are checked. A client that bypasses proxies
+entirely is out of its reach — it is a tripwire and filter for well-behaved tools, not a prison;
+use the OS sandbox for the rest.
+
+**Verified live** (this machine, real traffic): plain HTTP proxied, HTTPS fully MITM'd
+(`CONNECT` → minted leaf → judgment → forward), metadata denied, credential URLs denied, encoded
+credential URLs denied; 11 judgment-layer unit tests pin normalization (%2F, %252F), precedence,
+and glob semantics (`packages/core/test/ward-rules.test.ts`).
+
 ### 5. Fully rebranded, self-contained fork
 
 - Identity prompts rewritten ("You are Sigil…"), CLI root `sigil`, branded OAuth callback pages,
@@ -123,6 +190,8 @@ via models.dev with model variants, aliases, and pricing for budget math.
 | `SIGIL_GOOGLE_CLIENT_ID` / `SIGIL_GOOGLE_CLIENT_SECRET` | Required for "Sign in with Google" (your Desktop-app OAuth client) |
 | `SIGIL_MISTRAL_CATALOG_SURFACE` | Model-catalog surface requested from Mistral (default `vibe-code`) |
 | `SIGIL_UPDATE_API` | Opt-in self-upgrade endpoint (opencode-style update API) |
+| `SIGIL_SEED` / `SIGIL_DETERMINISM` | Pin sampling: seeds every model request, forces temperature 0 |
+| `SIGIL_WARD` / `SIGIL_WARD_ALLOW` / `SIGIL_WARD_DENY` / `SIGIL_WARD_LOG` | Arm the network ward and configure its rules and logging |
 
 ## Verification done on this device
 
@@ -134,13 +203,14 @@ via models.dev with model variants, aliases, and pricing for budget math.
 - Live OAuth attempt against `auth.mistral.ai`: discovery + PKCE authorize URL constructed with
   the correct client, audience, loopback redirect, and scopes
 - `sigil run --help`: budget flags present; enforcement + export.json + exit code 3 wired
+- Ward, live on this machine: plain + MITM HTTPS proxied; metadata, credential-in-URL, and
+  encoded-credential requests all denied with named reasons; 11 judgment tests pass
 
 ## What's next (designed, not yet built)
 
-- Network egress wards for the shell (a path-aware MITM proxy like agy's, minus its %2F bug)
-- Seeded/deterministic runs (vibe's `RustDeterminismContext`, generalized)
-- A/B system prompts with local experiment assignment (GrowthBook-style)
 - mTLS options for custom gateways (agy's `AGY_LLM_GATEWAY_*` analog)
+- Remote mic streaming (`mic-serve`-style voice input from another machine)
+- Battle-mode eval harness (agy-style parallel arms) feeding a local trajectory store
 
 ## License
 

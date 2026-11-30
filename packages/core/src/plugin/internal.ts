@@ -110,6 +110,9 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import { CovenPlugin } from "./coven.js"
+import { DeterminismPlugin } from "./determinism.js"
+import { ExperimentPlugin } from "./experiment.js"
+import { WardPlugin } from "./ward.js"
 import BrowserPlugin from "@opencode/plugin-browser"
 import { BrowserTunnelHost } from "@opencode/plugin-browser/experimental/tunnel-host"
 import { BrowserTunnelGateway } from "../experimental/browser-tunnel.js"
@@ -217,6 +220,9 @@ const pre = [
   VcsGitPlugin.Plugin,
   AgentPlugin.Plugin,
   CovenPlugin.Plugin,
+  DeterminismPlugin.Plugin,
+  ExperimentPlugin.Plugin,
+  WardPlugin.Plugin,
   ForkNoticePlugin.Plugin,
   HomeMemoryPlugin.Plugin,
   PlanPlugin.Plugin,
