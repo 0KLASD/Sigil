@@ -392,10 +392,16 @@ export const GoogleVertexPlugin = define({
 
     yield* ctx.integration.transform((editor) => {
       // Findable as `sigil auth login google`: the integration presents itself as Google rather
-      // than the underlying Vertex name.
-      editor.update(Provider.ID.googleVertex, (integration) => {
-        integration.name = "Google"
-      })
+      // than the underlying Vertex name. The rename is last and guarded: the models.dev catalog
+      // creates the integration, and when it has not loaded yet, an unguarded update would throw
+      // and take the method registrations below down with it, hiding the sign-in from exactly
+      // the locations that need it.
+      const found = editor.get(Provider.ID.googleVertex)
+      if (found) {
+        editor.update(Provider.ID.googleVertex, (integration) => {
+          integration.name = "Google"
+        })
+      }
       // models.dev lists project, location, and the ADC file path, which configure Google auth rather than
       // carrying a key. The Express Mode key is the only env credential.
       editor.method.update({
