@@ -64,6 +64,10 @@ const Handlers = Runtime.handlers(Commands, {
     import: () => import("./commands/handlers/auth/import"),
     switch: () => import("./commands/handlers/auth/switch"),
   },
+  antigravity: {
+    login: () => import("./commands/handlers/antigravity/login"),
+    status: () => import("./commands/handlers/antigravity/status"),
+  },
   login: () => import("./commands/handlers/auth/login"),
   debug: {
     agents: () => import("./commands/handlers/debug/agents"),

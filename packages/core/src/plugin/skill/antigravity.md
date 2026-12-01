@@ -5,7 +5,7 @@ Antigravity subscription: it is the one engine here with Pro-tier Gemini. Use it
 familiar for subtasks that need it — while you keep the harness role: planning, editing files,
 running commands, and integrating results are yours.
 
-If agy reports it is signed out, tell the user to run `sigil auth login antigravity` and stop
+If agy reports it is signed out, tell the user to run `sigil antigravity login` and stop
 delegating until they have.
 
 ## When to use it

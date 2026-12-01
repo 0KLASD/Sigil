@@ -38,7 +38,7 @@ export const Plugin = define({
         method: {
           id: Integration.MethodID.make("agy-login"),
           type: "external",
-          label: "Sign in with Google — run agy in its own terminal, complete its sign-in, then connect here",
+          label: "Sign in with Google — run `sigil antigravity login`, then connect here",
         },
       })
     })

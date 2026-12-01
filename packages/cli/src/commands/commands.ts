@@ -254,6 +254,20 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       globalFlags: ServerFlags,
       params: LoginParams,
     }),
+    Spec.make("antigravity", {
+      description: "Manage the Antigravity integration (the genuine agy CLI)",
+      commands: [
+        Spec.make("login", {
+          description:
+            "Sign in to Google through the real agy CLI: it prints the sign-in URL, you open it, then paste the authorization code back here",
+          globalFlags: ServerFlags,
+        }),
+        Spec.make("status", {
+          description: "Check whether agy is installed and signed in",
+          globalFlags: ServerFlags,
+        }),
+      ],
+    }),
     Spec.make("mcp", {
       description: "Manage MCP (Model Context Protocol) servers",
       commands: [
