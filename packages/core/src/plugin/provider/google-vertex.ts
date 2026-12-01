@@ -391,15 +391,15 @@ export const GoogleVertexPlugin = define({
     })
 
     yield* ctx.integration.transform((editor) => {
-      // Findable as `sigil auth login google`: the integration presents itself as Google rather
-      // than the underlying Vertex name. The rename is last and guarded: the models.dev catalog
-      // creates the integration, and when it has not loaded yet, an unguarded update would throw
-      // and take the method registrations below down with it, hiding the sign-in from exactly
-      // the locations that need it.
+      // Distinguish from the AI Studio 'Google' integration (the API-key one): the login picker
+      // resolves names, so two 'Google' entries would make `sigil auth login google` ambiguous.
+      // The rename is last and guarded: the models.dev catalog creates the integration, and when
+      // it has not loaded yet, an unguarded update would throw and take the method registrations
+      // below down with it, hiding the sign-in from exactly the locations that need it.
       const found = editor.get(Provider.ID.googleVertex)
       if (found) {
         editor.update(Provider.ID.googleVertex, (integration) => {
-          integration.name = "Google"
+          integration.name = "Google Cloud"
         })
       }
       // models.dev lists project, location, and the ADC file path, which configure Google auth rather than
