@@ -35,6 +35,9 @@ agy -p "<the subtask, written to stand alone: goal, files to look at, what to re
   confirm. Scope its task to reading and reasoning — do the edits yourself from its answer.
 - Optional switches when it matters: `--model <id>`, `--effort low|medium|high|xhigh|max`,
   `--print-timeout <seconds>` for long runs.
+- Model selection: run `agy models` once to see what the subscription serves (the Gemini family —
+  the user may name one: pass it through as `--model <id>`, and match `--effort` to how hard the
+  subtask is; `xhigh`/`max` for the ones worth Pro quota, `low` for quick passes).
 
 ## Integration pattern
 
