@@ -110,6 +110,7 @@ import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
 import { CovenPlugin } from "./coven.js"
+import { AntigravityPlugin } from "./antigravity.js"
 import { DeterminismPlugin } from "./determinism.js"
 import { ExperimentPlugin } from "./experiment.js"
 import { WardPlugin } from "./ward.js"
@@ -219,6 +220,7 @@ const pre = [
   WellKnownPlugin.Plugin,
   VcsGitPlugin.Plugin,
   AgentPlugin.Plugin,
+  AntigravityPlugin.Plugin,
   CovenPlugin.Plugin,
   DeterminismPlugin.Plugin,
   ExperimentPlugin.Plugin,

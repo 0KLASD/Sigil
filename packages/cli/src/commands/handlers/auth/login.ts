@@ -27,6 +27,7 @@ const integrationPriority = new Map([
   ["github-copilot", 5],
   ["google", 6],
   ["mistral", 7],
+  ["antigravity", 8],
 ])
 
 export default Runtime.handler(
