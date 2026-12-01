@@ -14,6 +14,7 @@ import os from "os"
 import opencodeContent from "./skill/opencode.md" with { type: "text" }
 import reportContent from "./skill/report.md" with { type: "text" }
 import apiContent from "./skill/opencode-api.md" with { type: "text" }
+import antigravityContent from "./skill/antigravity.md" with { type: "text" }
 import { files } from "./skill/opencode/api.js"
 
 export const OpencodeContent = opencodeContent
@@ -30,6 +31,20 @@ export const Plugin = define({
     const reportContent = yield* reportContentWithDiagnostics(ctx.app)
     const api = yield* Flag.enabled("opencode_api")
     const skills = yield* Skill.Service
+    // The Antigravity familiar: registered only when the real agy CLI is on PATH, so the skill
+    // never points at an engine the machine does not have. agy carries the user's Antigravity
+    // subscription, so Gemini-Pro subtasks route through the genuine client.
+    const agyOnPath = yield* Effect.tryPromise(() => import("node:child_process")).pipe(
+      Effect.flatMap((cp) =>
+        Effect.tryPromise(
+          () =>
+            new Promise<boolean>((resolve) =>
+              cp.execFile("which", ["agy"], (error: Error | null) => resolve(error === null)),
+            ),
+        ),
+      ),
+      Effect.catch(() => Effect.succeed(false)),
+    )
     // Skill.Service rather than ctx.skill, whose editor can't add a skill's files.
     yield* skills.transform((editor) => {
       editor.add(
@@ -52,6 +67,18 @@ export const Plugin = define({
           content: reportContent,
         }),
       )
+      if (agyOnPath) {
+        editor.add(
+          Skill.Info.make({
+            id: Skill.ID.make("antigravity"),
+            name: Skill.Name.make("Antigravity"),
+            description:
+              "The real agy CLI is installed and signed in: delegate self-contained Gemini-Pro subtasks to it headless with `agy -p \"…\" --output-format json`, then verify and integrate its answer. Use for long-range reasoning, algorithm design, or anything the user wants Antigravity itself for.",
+            path: AbsolutePath.make("skill://antigravity/SKILL.md"),
+            content: antigravityContent,
+          }),
+        )
+      }
     })
   }),
 })
