@@ -4,6 +4,8 @@ import { define } from "@opencode/plugin/effect/plugin"
 import { Effect } from "effect"
 import { Agent } from "../agent.js"
 import { Integration } from "../integration.js"
+import { Model } from "../model.js"
+import { Provider } from "../provider.js"
 
 // The Antigravity agent: the user-facing way to put their Antigravity subscription to work
 // inside sigil. Selecting it routes every real task through the genuine agy CLI on gemini —
@@ -30,6 +32,29 @@ How you work:
 // once agy is signed in, every `agy -p` the skill dispatches carries it. The same pattern
 // opencode ships for Claude Code ("claude auth login"): the official client's own login, with
 // the harness providing the surface.
+// The provider registration: `antigravity` with the Gemini models the subscription serves.
+// Registered only when agy is on PATH AND signed in (probed once at boot), because every
+// request these models serve routes through the subscription. The models are text-only by
+// construction — capabilities.tools is false because agy is a full agent rather than a
+// completion API; a picker entry that cannot express tool calls would silently break the
+// agent loop, and the Antigravity agent remains the tool-bearing path.
+const AGY_MODELS = ["gemini-4-hydrogen", "gemini-4-argon", "gemini-4-carbon"] as const
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const
+
+const agySignedIn = Effect.tryPromise(() => import("node:child_process")).pipe(
+  Effect.flatMap((cp) =>
+    Effect.tryPromise(
+      () =>
+        new Promise<boolean>((resolve) =>
+          cp.execFile("agy", ["models"], { timeout: 20_000 }, (error: Error | null, stdout: string) => {
+            resolve(!error && !/sign in/i.test(stdout))
+          }),
+        ),
+    ),
+  ),
+  Effect.catch(() => Effect.succeed(false)),
+)
+
 export const Plugin = define({
   id: "sigil.antigravity",
   effect: Effect.fn(function* (ctx) {
@@ -56,6 +81,23 @@ export const Plugin = define({
         item.mode = "primary"
       })
     })
+    if (yield* agySignedIn) {
+      const { AntigravityBridge } = yield* Effect.promise(() => import("../antigravity/bridge.js"))
+      const bridge = yield* Effect.promise(() => AntigravityBridge.start())
+      const providerID = Provider.ID.make("antigravity")
+      yield* ctx.provider.transform((providers) => {
+        providers.add({
+          info: {
+            ...Provider.Info.empty(providerID),
+            name: "Antigravity",
+            activation: "enabled",
+            package: "@opencode/ai/providers/openai-compatible",
+            settings: { baseURL: bridge.baseURL, apiKey: "sigil-bridge" },
+          },
+          models: AGY_MODELS.map((id) => modelInfo(providerID, id)),
+        })
+      })
+    }
     yield* ctx.integration.transform((editor) => {
       editor.update(Integration.ID.make("antigravity"), (integration) => {
         integration.name = "Antigravity"
@@ -71,3 +113,18 @@ export const Plugin = define({
     })
   }),
 })
+
+function modelInfo(providerID: Provider.ID, id: string) {
+  return {
+    ...Model.Info.default(providerID, Model.ID.make(id)),
+    name: id,
+    package: "@opencode/ai/providers/openai-compatible",
+    capabilities: { tools: false, input: ["text"], output: ["text"] },
+    limit: { context: 1_000_000, output: 65_536 },
+    cost: [],
+    variants: EFFORTS.map((effort) => ({
+      id: Model.VariantID.make(effort),
+      settings: { reasoningEffort: effort },
+    })),
+  }
+}
